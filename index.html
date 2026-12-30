@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>سرقة التاج &amp; القنبلة - Crown &amp; Bomb Arena</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        /* إعدادات أساسية متجاوبة بدون تمرير أفقي */
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            font-family: 'Cairo', sans-serif;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            min-height: 100dvh;
+            background: radial-gradient(circle at center, #1e293b 0%, #070b14 100%);
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        body.in-game {
+            overflow: hidden;
+            height: 100dvh;
+        }
+
+        /* خلفية اللوبي الحيّة (Canvas خلفية فقط ولا تعترض اللمس) */
+        #lobbyBgCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none;
+            opacity: 0.42;
+        }
+
+        /* اللوبي بدون أي طبقات شفافة حاجبة */
+        #lobby {
+            position: relative;
+            z-index: 9999;
+            pointer-events: auto;
+            touch-action: pan-y;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            min-height: 100dvh;
+            width: 100%;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            padding: 16px;
+        }
+        #lobby::before, #lobby::after {
+            content: none !important;
+            display: none !important;
+        }
+
+        #gameScreen {
+            position: relative;
+            z-index: 20;
+            width: 100%;
+            height: 100dvh;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 8px;
+        }
+        body.in-game #lobby {
+            display: none;
+        }
+        body.in-game #gameScreen {
+            display: flex;
+        }
+
+        #gameCanvas {
+            display: block;
+            border-radius: 16px;
+            background: #0f172a;
+            border: 2px solid rgba(56, 189, 248, 0.35);
+            box-shadow: 0 20px 55px rgba(0, 0, 0, 0.65);
+            max-width: 100%;
+            max-height: calc(100dvh - 82px);
+            touch-action: none;
+        }
+
+        .glass {
+            background: rgba(15, 23, 42, 0.92);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1.5px solid rgba(255, 255, 255, 0.14);
+        }
+
+        .btn-action {
+            pointer-events: auto;
+            cursor: pointer;
+            touch-action: manipulation;
+            user-select: none;
+            transition: transform 0.12s ease, filter 0.12s ease;
+        }
+        .btn-action:hover {
+            filter: brightness(1.08);
+        }
+        .btn-action:active {
+            transform: scale(0.96);
+        }
+
+        /* عصا التحكم اللمسية للجوال والآيباد */
+        #joystickZone {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 124px;
+            height: 124px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.08);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 6000;
+            touch-action: none;
+        }
+        #joystickKnob {
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #38bdf8, #0284c7);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+            transform: translate(0px, 0px);
+            pointer-events: none;
+        }
+        @media (pointer: coarse), (max-width: 900px) {
+            body.in-game #joystickZone {
+                display: flex;
+            }
+        }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 10050;
+            background: rgba(2, 6, 23, 0.86);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            overflow-y: auto;
+            touch-action: pan-y;
+        }
+        .modal-backdrop.open {
+            display: flex;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- خلفية اللوبي الحيّة -->
+    <canvas id="lobbyBgCanvas" width="1200" height="800"></canvas>
+
+    <!-- ==================== اللوبي الرئيسي ==================== -->
+    <main id="lobby">
+        <div class="glass rounded-3xl w-full max-w-4xl p-5 sm:p-7 shadow-2xl space-y-5 my-auto">
+            <!-- الترويسة وشريط التشخيص الفوري -->
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/70 pb-4">
+                <div>
+                    <div class="flex items-center gap-2 text-2xl sm:text-4xl font-black">
+                        <span>👑</span>
+                        <span class="bg-gradient-to-l from-yellow-300 via-amber-400 to-rose-500 bg-clip-text text-transparent">
+                            سرقة التاج &amp; القنبلة
+                        </span>
+                        <span>💣</span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-300 mt-1">
+                        ساحة 1200×800 • 6 لاعبين (أنت + 5 بوتات A*) • قدرات كل 15ث • بدون اندفاع
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <span id="diagPill" class="px-3 py-1.5 rounded-full text-xs font-extrabold bg-slate-800 text-emerald-300 border border-emerald-500/40">
+                        نقرات: 0 | آخر زر: لا شيء | الوضع: سرقة التاج
+                    </span>
+                    <button type="button" data-action="quick-crown" onclick="window.__arenaAction('quick-crown', this)"
+                        class="btn-action px-3 py-1.5 rounded-full text-xs font-black bg-yellow-500 text-slate-950">
+                        ⚡ بدء سريع (تاج)
+                    </button>
+                    <button type="button" data-action="toggle-mute" onclick="window.__arenaAction('toggle-mute', this)"
+                        class="btn-action px-3 py-1.5 rounded-full text-xs font-bold bg-slate-800 text-sky-300 border border-slate-600/60">
+                        🔊 الصوت: يعمل
+                    </button>
+                </div>
+            </div>
+
+            <!-- اختيار الوضع والخريطة -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <button type="button" data-action="select-mode" data-mode="crown" id="btnModeCrown"
+                    onclick="window.__arenaAction('select-mode', this)"
+                    class="btn-action rounded-2xl p-4 text-right border-2 border-yellow-400 bg-yellow-500/15 shadow-lg">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-2xl">👑</span>
+                        <span class="text-[11px] px-2 py-0.5 rounded-full bg-yellow-400/20 text-yellow-200 font-bold">60 ثانية</span>
+                    </div>
+                    <div class="font-black text-base text-yellow-300">سرقة التاج</div>
+                    <p class="text-xs text-slate-200 mt-1 leading-relaxed">
+                        اهرب بالتاج من الجميع، ولمس حامل التاج يسرقه. الأطول احتفاظاً يفوز.
+                    </p>
+                </button>
+
+                <button type="button" data-action="select-mode" data-mode="bomb" id="btnModeBomb"
+                    onclick="window.__arenaAction('select-mode', this)"
+                    class="btn-action rounded-2xl p-4 text-right border-2 border-slate-700 bg-slate-800/60">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-2xl">💣</span>
+                        <span class="text-[11px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-200 font-bold">آخر 2</span>
+                    </div>
+                    <div class="font-black text-base text-rose-400">القنبلة الموقوتة</div>
+                    <p class="text-xs text-slate-300 mt-1 leading-relaxed">
+                        مرّر القنبلة قبل انفجارها. من تنفجر فيه يخرج حتى يبقى لاعبان.
+                    </p>
+                </button>
+
+                <div class="rounded-2xl p-4 bg-slate-900/70 border border-slate-700/70 flex flex-col justify-between">
+                    <div>
+                        <label for="mapSelect" class="block text-xs font-bold text-sky-300 mb-1.5">🗺️ اختيار الخريطة</label>
+                        <select id="mapSelect" class="w-full rounded-xl bg-slate-800 border border-slate-600 text-slate-100 text-sm px-3 py-2 font-bold focus:outline-none focus:border-sky-400">
+                            <option value="random">عشوائي (3 خرائط)</option>
+                            <option value="0">خريطة 1: أروقة الساحة</option>
+                            <option value="1">خريطة 2: الجزر المتقاطعة</option>
+                            <option value="2">خريطة 3: المتاهة المفتوحة</option>
+                        </select>
+                    </div>
+                    <div class="text-[11px] text-slate-400 mt-2">
+                        التحكم: WASD / الأسهم أو عصا لمسية
+                    </div>
+                </div>
+            </div>
+
+            <!-- أزرار البدء والشرح -->
+            <div class="flex flex-wrap items-center gap-3">
+                <button type="button" data-action="start-game" id="btnStartGame"
+                    onclick="window.__arenaAction('start-game', this)"
+                    class="btn-action flex-1 min-w-[200px] py-3.5 px-6 rounded-2xl bg-gradient-to-l from-sky-500 via-blue-600 to-indigo-600 text-white font-black text-lg shadow-lg shadow-blue-600/30">
+                    ابدأ المباراة الآن 🚀 (Enter)
+                </button>
+                <button type="button" data-action="open-guide" id="btnOpenGuide"
+                    onclick="window.__arenaAction('open-guide', this)"
+                    class="btn-action py-3.5 px-5 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/50 font-extrabold text-base">
+                    شرح القدرات والقواعد ؟
+                </button>
+            </div>
+
+            <!-- شرح القدرات المباشر داخل اللوبي -->
+            <section class="rounded-2xl bg-slate-900/75 border border-slate-700/70 p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-sm sm:text-base font-black text-purple-300 flex items-center gap-2">
+                        <span>✨</span> شرح القدرات العشوائية (تظهر كل 15 ثانية على الأرض)
+                    </h2>
+                    <span class="text-[11px] text-slate-400">مفيدة • ضارة • محايدة</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                    <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-2.5">
+                        <div class="font-black text-emerald-300">⚡ سرعة خارقة (مفيدة)</div>
+                        <p class="text-slate-300 mt-0.5">تزيد سرعة الحركة بنسبة 50% لمدة 5 ثوانٍ.</p>
+                    </div>
+                    <div class="rounded-xl bg-sky-500/10 border border-sky-500/30 p-2.5">
+                        <div class="font-black text-sky-300">🛡️ درع مؤقت (مفيدة)</div>
+                        <p class="text-slate-300 mt-0.5">يمنع سرقة التاج أو انتقال القنبلة إليك لمدة 4 ثوانٍ.</p>
+                    </div>
+                    <div class="rounded-xl bg-cyan-500/10 border border-cyan-500/30 p-2.5">
+                        <div class="font-black text-cyan-300">❄️ تجميد (ضارة)</div>
+                        <p class="text-slate-300 mt-0.5">يوقف حركة اللاعب تماماً لمدة 2.5 ثانية.</p>
+                    </div>
+                    <div class="rounded-xl bg-amber-500/10 border border-amber-500/30 p-2.5">
+                        <div class="font-black text-amber-300">🐌 بطء شديد (ضارة)</div>
+                        <p class="text-slate-300 mt-0.5">يخفض سرعة اللاعب إلى النصف لمدة 5 ثوانٍ.</p>
+                    </div>
+                    <div class="rounded-xl bg-fuchsia-500/10 border border-fuchsia-500/30 p-2.5">
+                        <div class="font-black text-fuchsia-300">🔄 عكس التحكم (ضارة)</div>
+                        <p class="text-slate-300 mt-0.5">يعكس اتجاهات الحركة لمدة 5 ثوانٍ.</p>
+                    </div>
+                    <div class="rounded-xl bg-violet-500/10 border border-violet-500/30 p-2.5">
+                        <div class="font-black text-violet-300">🌀 تبديل مكان (محايدة)</div>
+                        <p class="text-slate-300 mt-0.5">يبدّل موقعك فوراً مع لاعب عشوائي آخر في الساحة.</p>
+                    </div>
+                </div>
+            </section>
+
+            <div id="errorBanner" class="hidden rounded-xl bg-rose-950/90 border border-rose-500 text-rose-200 p-3 text-xs font-mono"></div>
+        </div>
+    </main>
+
+    <!-- ==================== شاشة اللعب ==================== -->
+    <section id="gameScreen">
+        <div class="w-full max-w-6xl flex flex-wrap items-center justify-between gap-2 mb-2 px-1">
+            <div class="flex items-center gap-2">
+                <div class="glass rounded-xl px-3 py-1.5 flex items-center gap-2">
+                    <span id="hudIcon" class="text-xl">👑</span>
+                    <div>
+                        <div id="hudLabel" class="text-[10px] text-slate-300 leading-none">الوقت</div>
+                        <div id="hudTimer" class="text-lg font-black text-yellow-300 leading-tight">60</div>
+                    </div>
+                </div>
+                <div class="glass rounded-xl px-3 py-1.5 flex items-center gap-2">
+                    <span class="text-lg">✨</span>
+                    <div>
+                        <div class="text-[10px] text-purple-300 leading-none">قدرة قادمة</div>
+                        <div id="hudPowerTimer" class="text-sm font-black text-purple-200 leading-tight">15ث</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="hudPlayers" class="flex items-center gap-1.5 overflow-x-auto max-w-[55vw] glass rounded-xl px-2 py-1"></div>
+
+            <div class="flex items-center gap-1.5">
+                <span class="hidden sm:inline-flex items-center gap-1 glass rounded-xl px-2.5 py-2 text-[11px] font-bold text-emerald-300">
+                    🧠 AI×5 • A*
+                </span>
+                <button type="button" data-action="toggle-mute" onclick="window.__arenaAction('toggle-mute', this)"
+                    class="btn-action glass rounded-xl px-2.5 py-2 text-xs font-bold text-sky-300">🔊</button>
+                <button type="button" data-action="open-guide" onclick="window.__arenaAction('open-guide', this)"
+                    class="btn-action glass rounded-xl px-3 py-2 text-xs font-bold text-amber-300">؟ شرح</button>
+                <button type="button" data-action="back-lobby" onclick="window.__arenaAction('back-lobby', this)"
+                    class="btn-action glass rounded-xl px-3 py-2 text-xs font-bold text-rose-300">اللوبي</button>
+            </div>
+        </div>
+
+        <canvas id="gameCanvas" width="1200" height="800"></canvas>
+    </section>
+
+    <!-- عصا التحكم اللمسية -->
+    <div id="joystickZone">
+        <div id="joystickKnob"></div>
+    </div>
+
+    <!-- نافذة الشرح المنبثقة -->
+    <div id="guideModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+        <div class="glass rounded-3xl max-w-2xl w-full p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+                <h2 id="guideTitle" class="text-xl font-black text-amber-300">📖 دليل اللعبة والقدرات</h2>
+                <button type="button" data-action="close-guide" onclick="window.__arenaAction('close-guide', this)"
+                    class="btn-action w-9 h-9 rounded-full bg-slate-800 text-white font-black">✕</button>
+            </div>
+            <div class="space-y-3 text-sm text-slate-200 leading-relaxed">
+                <div class="rounded-xl bg-yellow-500/10 border border-yellow-400/30 p-3">
+                    <div class="font-black text-yellow-300">👑 سرقة التاج</div>
+                    <p>يبدأ لاعب عشوائي بالتاج. لمسه ينقل التاج إليك. بعد 60 ثانية يفوز صاحب أطول وقت احتفاظ.</p>
+                </div>
+                <div class="rounded-xl bg-rose-500/10 border border-rose-500/30 p-3">
+                    <div class="font-black text-rose-400">💣 القنبلة الموقوتة</div>
+                    <p>تنتقل القنبلة باللمس قبل انتهاء العداد. من تنفجر فيه يخرج من المباراة حتى يبقى آخر لاعبين.</p>
+                </div>
+                <div class="rounded-xl bg-purple-500/10 border border-purple-400/30 p-3">
+                    <div class="font-black text-purple-300">✨ القدرات (كل 15 ثانية)</div>
+                    <p>⚡ سرعة خارقة (+50%) • 🛡️ درع حماية (4ث) • ❄️ تجميد (2.5ث) • 🐌 بطء شديد (5ث) • 🔄 عكس التحكم (5ث) • 🌀 تبديل مكان فوري.</p>
+                </div>
+            </div>
+            <button type="button" data-action="close-guide" onclick="window.__arenaAction('close-guide', this)"
+                class="btn-action w-full py-3 rounded-xl bg-amber-500 text-slate-950 font-black">
+                حسناً، فهمت
+            </button>
+        </div>
+    </div>
+
+    <!-- نافذة نهاية المباراة -->
+    <div id="gameOverModal" class="modal-backdrop" role="dialog" aria-modal="true">
+        <div class="glass rounded-3xl max-w-md w-full p-6 text-center space-y-4 shadow-2xl">
+            <div id="goIcon" class="text-5xl">🏆</div>
+            <h2 id="goTitle" class="text-2xl font-black text-yellow-300">انتهت المباراة</h2>
+            <p id="goSubtitle" class="text-sm text-slate-300"></p>
+            <div id="goList" class="space-y-2 text-right max-h-60 overflow-y-auto"></div>
+            <div class="grid grid-cols-2 gap-2.5 pt-2">
+                <button type="button" data-action="start-game" onclick="window.__arenaAction('start-game', this)"
+                    class="btn-action py-3 rounded-xl bg-emerald-500 text-slate-950 font-black">إعادة اللعب 🔄</button>
+                <button type="button" data-action="back-lobby" onclick="window.__arenaAction('back-lobby', this)"
+                    class="btn-action py-3 rounded-xl bg-slate-700 text-white font-black">اللوبي</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        'use strict';
+
+        // ==================== الثوابت والإعدادات ====================
+        const ARENA_W = 1200;
+        const ARENA_H = 800;
+        const PLAYER_RADIUS = 22;
+        const BASE_SPEED = 245;
+        const POWERUP_INTERVAL = 15;
+        const CROWN_DURATION = 60;
+        const BOMB_FUSE = 15;
+        const NAV_CELL = 40;
+        const NAV_COLS = Math.floor(ARENA_W / NAV_CELL);
+        const NAV_ROWS = Math.floor(ARENA_H / NAV_CELL);
+
+        const MAPS = [
+            // خريطة 1: أروقة الساحة
+            [
+                { x: 220, y: 160, w: 220, h: 42 },
+                { x: 760, y: 160, w: 220, h: 42 },
+                { x: 220, y: 598, w: 220, h: 42 },
+                { x: 760, y: 598, w: 220, h: 42 },
+                { x: 540, y: 310, w: 120, h: 180 },
+                { x: 110, y: 360, w: 46, h: 80 },
+                { x: 1044, y: 360, w: 46, h: 80 }
+            ],
+            // خريطة 2: الجزر المتقاطعة
+            [
+                { x: 260, y: 210, w: 130, h: 130 },
+                { x: 810, y: 210, w: 130, h: 130 },
+                { x: 260, y: 460, w: 130, h: 130 },
+                { x: 810, y: 460, w: 130, h: 130 },
+                { x: 530, y: 130, w: 140, h: 46 },
+                { x: 530, y: 624, w: 140, h: 46 }
+            ],
+            // خريطة 3: المتاهة المفتوحة
+            [
+                { x: 180, y: 280, w: 180, h: 38 },
+                { x: 840, y: 280, w: 180, h: 38 },
+                { x: 180, y: 482, w: 180, h: 38 },
+                { x: 840, y: 482, w: 180, h: 38 },
+                { x: 480, y: 200, w: 42, h: 150 },
+                { x: 678, y: 450, w: 42, h: 150 },
+                { x: 560, y: 375, w: 80, h: 50 }
+            ]
+        ];
+
+        const POWERUP_DEFS = [
+            { id: 'speed', name: 'سرعة خارقة', icon: '⚡', color: '#34d399', type: 'positive', duration: 5 },
+            { id: 'shield', name: 'درع مؤقت', icon: '🛡️', color: '#38bdf8', type: 'positive', duration: 4 },
+            { id: 'freeze', name: 'تجميد', icon: '❄️', color: '#67e8f9', type: 'harmful', duration: 2.5 },
+            { id: 'slow', name: 'بطء شديد', icon: '🐌', color: '#fbbf24', type: 'harmful', duration: 5 },
+            { id: 'invert', name: 'عكس التحكم', icon: '🔄', color: '#e879f9', type: 'harmful', duration: 5 },
+            { id: 'swap', name: 'تبديل مكان', icon: '🌀', color: '#a78bfa', type: 'neutral', duration: 0 }
+        ];
+
+        const ROSTER = [
+            { name: 'أنت', color: '#38bdf8', isHuman: true },
+            { name: 'صقر', color: '#f97316', isHuman: false },
+            { name: 'ليث', color: '#a855f7', isHuman: false },
+            { name: 'ريم', color: '#ec4899', isHuman: false },
+            { name: 'طارق', color: '#10b981', isHuman: false },
+            { name: 'نور', color: '#eab308', isHuman: false }
+        ];
+
+        // ==================== حالة التطبيق ====================
+        let selectedMode = 'crown';
+        let tapCount = 0;
+        let lastActionLabel = 'لا شيء';
+        let lastDedupTime = 0;
+        let screen = 'lobby'; // 'lobby' | 'playing' | 'gameover'
+        let pausedByModal = false;
+        let muted = false;
+
+        let players = [];
+        let walls = [];
+        let navGrid = [];
+        let openCells = [];
+        let particles = [];
+        let floatingTexts = [];
+        let powerupOrb = null;
+        let powerupTimer = POWERUP_INTERVAL;
+        let matchTimer = CROWN_DURATION;
+        let bombTimer = BOMB_FUSE;
+        let transferCooldown = 0;
+        let shakeTime = 0;
+        let shakeIntensity = 0;
+        let lastFrameTime = 0;
+
+        // كائنات خلفية اللوبي الحيّة
+        const lobbyBots = ROSTER.map((r, i) => ({
+            name: r.name,
+            color: r.color,
+            x: 180 + (i % 3) * 420,
+            y: 180 + Math.floor(i / 3) * 420,
+            angle: Math.random() * Math.PI * 2,
+            speed: 120 + (i % 2) * 35
+        }));
+
+        const keys = {};
+        let joyActive = false;
+        let joyTouchId = null;
+        let joyVec = { x: 0, y: 0 };
+
+        // ==================== الصوت ====================
+        let audioCtx = null;
+        function playTone(freq, duration = 0.12, type = 'sine', gainVal = 0.08) {
+            if (muted) return;
+            try {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContextClass) audioCtx = new AudioContextClass();
+                }
+                if (!audioCtx) return;
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (_) {}
+        }
+
+        function showError(msg) {
+            try {
+                const banner = document.getElementById('errorBanner');
+                if (!banner) return;
+                banner.textContent = 'تنبيه: ' + msg;
+                banner.classList.remove('hidden');
+            } catch (_) {}
+        }
+
+        function updateDiagPill() {
+            const pill = document.getElementById('diagPill');
+            const btnCrown = document.getElementById('btnModeCrown');
+            const btnBomb = document.getElementById('btnModeBomb');
+            const modeAr = selectedMode === 'crown' ? 'سرقة التاج' : 'القنبلة الموقوتة';
+
+            if (pill) {
+                pill.textContent = `نقرات: ${tapCount} | آخر زر: ${lastActionLabel} | الوضع: ${modeAr}`;
+            }
+            if (btnCrown && btnBomb) {
+                if (selectedMode === 'crown') {
+                    btnCrown.className = 'btn-action rounded-2xl p-4 text-right border-2 border-yellow-400 bg-yellow-500/15 shadow-lg';
+                    btnBomb.className = 'btn-action rounded-2xl p-4 text-right border-2 border-slate-700 bg-slate-800/60';
+                } else {
+                    btnBomb.className = 'btn-action rounded-2xl p-4 text-right border-2 border-rose-400 bg-rose-500/15 shadow-lg';
+                    btnCrown.className = 'btn-action rounded-2xl p-4 text-right border-2 border-slate-700 bg-slate-800/60';
+                }
+            }
+        }
+
+        function updateMuteButtons() {
+            const text = muted ? '🔇 الصوت: مكتوم' : '🔊 الصوت: يعمل';
+            document.querySelectorAll('[data-action="toggle-mute"]').forEach((btn) => {
+                btn.textContent = btn.closest('#gameScreen') ? (muted ? '🔇' : '🔊') : text;
+            });
+        }
+
+        // ==================== التنقل والنوافذ ====================
+        function openGuide() {
+            const modal = document.getElementById('guideModal');
+            if (modal) modal.classList.add('open');
+            if (screen === 'playing') pausedByModal = true;
+        }
+
+        function closeGuide() {
+            const modal = document.getElementById('guideModal');
+            if (modal) modal.classList.remove('open');
+            pausedByModal = false;
+        }
+
+        function backToLobby() {
+            screen = 'lobby';
+            pausedByModal = false;
+            document.body.classList.remove('in-game');
+            const goModal = document.getElementById('gameOverModal');
+            if (goModal) goModal.classList.remove('open');
+            closeGuide();
+            updateDiagPill();
+        }
+
+        // ==================== شبكة الملاحة A* ====================
+        function buildNavGrid() {
+            const inflate = PLAYER_RADIUS + 10;
+            navGrid = Array.from({ length: NAV_ROWS }, () => Array(NAV_COLS).fill(false));
+            openCells = [];
+
+            for (let r = 0; r < NAV_ROWS; r++) {
+                for (let c = 0; c < NAV_COLS; c++) {
+                    const cx = c * NAV_CELL + NAV_CELL / 2;
+                    const cy = r * NAV_CELL + NAV_CELL / 2;
+                    const nearBorder = cx < PLAYER_RADIUS + 12 || cx > ARENA_W - PLAYER_RADIUS - 12 ||
+                        cy < PLAYER_RADIUS + 12 || cy > ARENA_H - PLAYER_RADIUS - 12;
+                    const blocked = nearBorder || walls.some((w) =>
+                        cx >= w.x - inflate && cx <= w.x + w.w + inflate &&
+                        cy >= w.y - inflate && cy <= w.y + w.h + inflate
+                    );
+                    navGrid[r][c] = blocked;
+                    if (!blocked) openCells.push({ c, r, x: cx, y: cy });
+                }
+            }
+        }
+
+        function worldToCell(x, y) {
+            let c = Math.max(0, Math.min(NAV_COLS - 1, Math.floor(x / NAV_CELL)));
+            let r = Math.max(0, Math.min(NAV_ROWS - 1, Math.floor(y / NAV_CELL)));
+            if (!navGrid[r] || !navGrid[r][c]) {
+                let best = null;
+                let bestD = Infinity;
+                for (const cell of openCells) {
+                    const d = Math.hypot(cell.x - x, cell.y - y);
+                    if (d < bestD) { bestD = d; best = cell; }
+                }
+                if (best) return { c: best.c, r: best.r };
+            }
+            return { c, r };
+        }
+
+        function findAStarPath(startX, startY, goalX, goalY) {
+            if (!openCells.length) return [{ x: goalX, y: goalY }];
+            const start = worldToCell(startX, startY);
+            const goal = worldToCell(goalX, goalY);
+            const key = (c, r) => `${c},${r}`;
+
+            const open = [{ c: start.c, r: start.r, g: 0, f: Math.hypot(goal.c - start.c, goal.r - start.r) }];
+            const cameFrom = new Map();
+            const gScore = new Map([[key(start.c, start.r), 0]]);
+            const closed = new Set();
+
+            const dirs = [
+                [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+                [1, 1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [-1, -1, 1.414]
+            ];
+
+            let steps = 0;
+            while (open.length > 0 && steps < 420) {
+                steps++;
+                open.sort((a, b) => a.f - b.f);
+                const cur = open.shift();
+                const curKey = key(cur.c, cur.r);
+                if (cur.c === goal.c && cur.r === goal.r) {
+                    const path = [];
+                    let k = curKey;
+                    while (cameFrom.has(k)) {
+                        const [cc, rr] = k.split(',').map(Number);
+                        path.push({ x: cc * NAV_CELL + NAV_CELL / 2, y: rr * NAV_CELL + NAV_CELL / 2 });
+                        k = cameFrom.get(k);
+                    }
+                    path.reverse();
+                    return path.slice(0, 12);
+                }
+                closed.add(curKey);
+
+                for (const [dc, dr, cost] of dirs) {
+                    const nc = cur.c + dc;
+                    const nr = cur.r + dr;
+                    if (nc < 0 || nc >= NAV_COLS || nr < 0 || nr >= NAV_ROWS) continue;
+                    if (navGrid[nr][nc]) continue;
+                    if (dc !== 0 && dr !== 0 && (navGrid[cur.r][nc] || navGrid[nr][cur.c])) continue;
+                    const nKey = key(nc, nr);
+                    if (closed.has(nKey)) continue;
+
+                    const tentativeG = cur.g + cost;
+                    if (tentativeG < (gScore.get(nKey) ?? Infinity)) {
+                        cameFrom.set(nKey, curKey);
+                        gScore.set(nKey, tentativeG);
+                        const h = Math.hypot(goal.c - nc, goal.r - nr);
+                        open.push({ c: nc, r: nr, g: tentativeG, f: tentativeG + h });
+                    }
+                }
+            }
+            return [{ x: goalX, y: goalY }];
+        }
+
+        function countOpenNeighbors(x, y) {
+            const { c, r } = worldToCell(x, y);
+            let openCount = 0;
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (dc === 0 && dr === 0) continue;
+                    const nc = c + dc;
+                    const nr = r + dr;
+                    if (nc >= 0 && nc < NAV_COLS && nr >= 0 && nr < NAV_ROWS && !navGrid[nr][nc]) {
+                        openCount++;
+                    }
+                }
+            }
+            return openCount;
+        }
+
+        // ==================== تهيئة المباراة ====================
+        function startGame() {
+            const mapSelect = document.getElementById('mapSelect');
+            const chosenMapIdx = mapSelect && mapSelect.value !== 'random'
+                ? parseInt(mapSelect.value, 10)
+                : Math.floor(Math.random() * MAPS.length);
+            walls = (MAPS[chosenMapIdx] || MAPS[0]).map((w) => ({ ...w }));
+
+            particles = [];
+            floatingTexts = [];
+            powerupOrb = null;
+            powerupTimer = POWERUP_INTERVAL;
+            matchTimer = CROWN_DURATION;
+            bombTimer = BOMB_FUSE;
+            transferCooldown = 0;
+            shakeTime = 0;
+            pausedByModal = false;
+
+            const spawns = [
+                { x: 160, y: 140 },
+                { x: 1040, y: 140 },
+                { x: 160, y: 660 },
+                { x: 1040, y: 660 },
+                { x: 600, y: 110 },
+                { x: 600, y: 690 }
+            ];
+
+            players = ROSTER.map((r, idx) => ({
+                id: idx,
+                name: r.name,
+                color: r.color,
+                isHuman: r.isHuman,
+                x: spawns[idx].x,
+                y: spawns[idx].y,
+                alive: true,
+                hasCrown: false,
+                hasBomb: false,
+                crownTime: 0,
+                effects: { speed: 0, shield: 0, freeze: 0, slow: 0, invert: 0 },
+                navPath: [],
+                navGoal: null,
+                navCooldown: 0.1 + idx * 0.06,
+                navJitter: (Math.random() - 0.5) * 0.25,
+                stuckTimer: 0,
+                nudgeTimer: 0,
+                nudgeVec: { x: 0, y: 0 },
+                lastX: spawns[idx].x,
+                lastY: spawns[idx].y
+            }));
+
+            buildNavGrid();
+
+            const holderIdx = Math.floor(Math.random() * players.length);
+            if (selectedMode === 'crown') {
+                players[holderIdx].hasCrown = true;
+            } else {
+                players[holderIdx].hasBomb = true;
+            }
+
+            const hudIcon = document.getElementById('hudIcon');
+            const hudLabel = document.getElementById('hudLabel');
+            if (hudIcon) hudIcon.textContent = selectedMode === 'crown' ? '👑' : '💣';
+            if (hudLabel) hudLabel.textContent = selectedMode === 'crown' ? 'الوقت' : 'فتيل القنبلة';
+
+            const goModal = document.getElementById('gameOverModal');
+            if (goModal) goModal.classList.remove('open');
+            closeGuide();
+
+            screen = 'playing';
+            document.body.classList.add('in-game');
+            updateHUD();
+            playTone(520, 0.14, 'triangle', 0.08);
+        }
+
+        // ==================== التصادم والحركة ====================
+        function moveWithCollisions(p, dx, dy) {
+            p.x += dx;
+            p.y += dy;
+
+            if (p.x < PLAYER_RADIUS) p.x = PLAYER_RADIUS;
+            if (p.x > ARENA_W - PLAYER_RADIUS) p.x = ARENA_W - PLAYER_RADIUS;
+            if (p.y < PLAYER_RADIUS) p.y = PLAYER_RADIUS;
+            if (p.y > ARENA_H - PLAYER_RADIUS) p.y = ARENA_H - PLAYER_RADIUS;
+
+            for (const w of walls) {
+                const closestX = Math.max(w.x, Math.min(p.x, w.x + w.w));
+                const closestY = Math.max(w.y, Math.min(p.y, w.y + w.h));
+                const distX = p.x - closestX;
+                const distY = p.y - closestY;
+                const distSq = distX * distX + distY * distY;
+                if (distSq < PLAYER_RADIUS * PLAYER_RADIUS) {
+                    const dist = Math.sqrt(distSq) || 0.001;
+                    const overlap = PLAYER_RADIUS - dist;
+                    p.x += (distX / dist) * overlap;
+                    p.y += (distY / dist) * overlap;
+                }
+            }
+        }
+
+        function evaluatePowerupTarget(bot, threats) {
+            if (!powerupOrb) return null;
+            const d = Math.hypot(powerupOrb.x - bot.x, powerupOrb.y - bot.y);
+            if (d > 480) return null;
+            const id = powerupOrb.def.id;
+            const nearestThreatDist = threats.length
+                ? Math.min(...threats.map((t) => Math.hypot(t.x - bot.x, t.y - bot.y)))
+                : Infinity;
+
+            let score = 0;
+            if (id === 'speed') score = 1.15;
+            else if (id === 'shield') score = bot.hasCrown || bot.hasBomb ? 1.35 : 0.85;
+            else if (id === 'swap') score = (bot.hasBomb && nearestThreatDist > 220) || (bot.hasCrown && nearestThreatDist < 170) ? 1.05 : 0.35;
+            else if (id === 'slow' || id === 'freeze') score = bot.hasBomb && nearestThreatDist < 260 ? 0.5 : -0.8;
+            else if (id === 'invert') score = -1.2;
+
+            if (score < 0 && nearestThreatDist < 210) return null;
+            return score > 0.5 ? { x: powerupOrb.x, y: powerupOrb.y, weight: Math.min(1.2, score * (1 - d / 650)) } : null;
+        }
+
+        function computeBotInput(bot, dt) {
+            bot.navCooldown -= dt;
+            if (bot.nudgeTimer > 0) bot.nudgeTimer -= dt;
+
+            const aliveOpponents = players.filter((pl) => pl.alive && pl.id !== bot.id);
+            let goalX = bot.x;
+            let goalY = bot.y;
+            let threats = [];
+
+            if (selectedMode === 'crown') {
+                const crownHolder = players.find((pl) => pl.alive && pl.hasCrown);
+                if (bot.hasCrown) {
+                    threats = aliveOpponents;
+                    let bestCell = null;
+                    let bestScore = -Infinity;
+                    const sampleStep = Math.max(1, Math.floor(openCells.length / 90));
+                    for (let i = 0; i < openCells.length; i += sampleStep) {
+                        const cell = openCells[i];
+                        const minChaserDist = Math.min(...aliveOpponents.map((o) => Math.hypot(o.x - cell.x, o.y - cell.y)));
+                        const openness = countOpenNeighbors(cell.x, cell.y) * 26;
+                        const score = minChaserDist + openness;
+                        if (score > bestScore) { bestScore = score; bestCell = cell; }
+                    }
+                    if (bestCell) { goalX = bestCell.x; goalY = bestCell.y; }
+                } else if (crownHolder) {
+                    const chasers = players.filter((p) => p.alive && !p.isHuman && !p.hasCrown);
+                    const slot = chasers.findIndex((p) => p.id === bot.id);
+                    const angle = (slot / Math.max(1, chasers.length)) * Math.PI * 2 + bot.navJitter;
+                    const offsetDist = Math.hypot(crownHolder.x - bot.x, crownHolder.y - bot.y) > 220 ? 95 : 0;
+                    goalX = crownHolder.x + Math.cos(angle) * offsetDist;
+                    goalY = crownHolder.y + Math.sin(angle) * offsetDist;
+                }
+            } else {
+                const bombHolder = players.find((pl) => pl.alive && pl.hasBomb);
+                if (bot.hasBomb) {
+                    let bestTarget = null;
+                    let bestCost = Infinity;
+                    for (const o of aliveOpponents) {
+                        const d = Math.hypot(o.x - bot.x, o.y - bot.y);
+                        const shieldPenalty = o.effects.shield > 0 ? 340 : 0;
+                        const pocketBonus = countOpenNeighbors(o.x, o.y) <= 3 ? -70 : 0;
+                        const cost = d + shieldPenalty + pocketBonus;
+                        if (cost < bestCost) { bestCost = cost; bestTarget = o; }
+                    }
+                    if (bestTarget) { goalX = bestTarget.x; goalY = bestTarget.y; }
+                } else if (bombHolder) {
+                    threats = [bombHolder];
+                    const distToBomb = Math.hypot(bombHolder.x - bot.x, bombHolder.y - bot.y);
+                    if (distToBomb < 420) {
+                        let bestCell = null;
+                        let bestScore = -Infinity;
+                        const sampleStep = Math.max(1, Math.floor(openCells.length / 80));
+                        for (let i = 0; i < openCells.length; i += sampleStep) {
+                            const cell = openCells[i];
+                            const dBomb = Math.hypot(cell.x - bombHolder.x, cell.y - bombHolder.y);
+                            const openness = countOpenNeighbors(cell.x, cell.y) * 32;
+                            const score = dBomb + openness;
+                            if (score > bestScore) { bestScore = score; bestCell = cell; }
+                        }
+                        if (bestCell) { goalX = bestCell.x; goalY = bestCell.y; }
+                    } else {
+                        goalX = bot.x + Math.cos(bot.navJitter * 12) * 180;
+                        goalY = bot.y + Math.sin(bot.navJitter * 12) * 180;
+                    }
+                }
+            }
+
+            const puTarget = evaluatePowerupTarget(bot, threats);
+            if (puTarget) {
+                goalX = goalX * (1 - puTarget.weight * 0.65) + puTarget.x * (puTarget.weight * 0.65);
+                goalY = goalY * (1 - puTarget.weight * 0.65) + puTarget.y * (puTarget.weight * 0.65);
+            }
+
+            const goalChanged = !bot.navGoal || Math.hypot(goalX - bot.navGoal.x, goalY - bot.navGoal.y) > 95;
+            if (bot.navCooldown <= 0 || goalChanged) {
+                bot.navGoal = { x: goalX, y: goalY };
+                bot.navPath = findAStarPath(bot.x, bot.y, goalX, goalY);
+                bot.navCooldown = 0.25 + Math.random() * 0.2;
+            }
+
+            let wpX = goalX;
+            let wpY = goalY;
+            while (bot.navPath.length > 0) {
+                const wp = bot.navPath[0];
+                if (Math.hypot(wp.x - bot.x, wp.y - bot.y) < NAV_CELL * 0.85) {
+                    bot.navPath.shift();
+                } else {
+                    wpX = wp.x;
+                    wpY = wp.y;
+                    break;
+                }
+            }
+
+            let seekX = wpX - bot.x;
+            let seekY = wpY - bot.y;
+            const seekLen = Math.hypot(seekX, seekY) || 1;
+            seekX /= seekLen;
+            seekY /= seekLen;
+
+            // قوة الفصل والتباعد لمنع التصاق البوتات
+            let sepX = 0;
+            let sepY = 0;
+            for (const other of aliveOpponents) {
+                const dx = bot.x - other.x;
+                const dy = bot.y - other.y;
+                const d = Math.hypot(dx, dy);
+                const minSep = PLAYER_RADIUS * 3.1;
+                if (d > 0.01 && d < minSep) {
+                    const force = (minSep - d) / minSep;
+                    sepX += (dx / d) * force * 1.9;
+                    sepY += (dy / d) * force * 1.9;
+                }
+            }
+
+            // كاشف العلق
+            const moved = Math.hypot(bot.x - bot.lastX, bot.y - bot.lastY);
+            if (moved < 1.35) {
+                bot.stuckTimer += dt;
+            } else {
+                bot.stuckTimer = 0;
+                bot.lastX = bot.x;
+                bot.lastY = bot.y;
+            }
+
+            if (bot.stuckTimer > 0.55) {
+                const sign = Math.random() < 0.5 ? 1 : -1;
+                bot.nudgeVec = { x: -seekY * sign, y: seekX * sign };
+                bot.nudgeTimer = 0.45;
+                bot.navPath = [];
+                bot.navCooldown = 0;
+                bot.stuckTimer = 0;
+            }
+
+            let fx = seekX * 1.35 + sepX + (bot.nudgeTimer > 0 ? bot.nudgeVec.x * 1.4 : 0);
+            let fy = seekY * 1.35 + sepY + (bot.nudgeTimer > 0 ? bot.nudgeVec.y * 1.4 : 0);
+            const len = Math.hypot(fx, fy) || 1;
+            return { x: fx / len, y: fy / len };
+        }
+
+        // ==================== القدرات والجسيمات ====================
+        function spawnPowerup() {
+            const def = POWERUP_DEFS[Math.floor(Math.random() * POWERUP_DEFS.length)];
+            for (let attempt = 0; attempt < 30; attempt++) {
+                const x = 100 + Math.random() * (ARENA_W - 200);
+                const y = 100 + Math.random() * (ARENA_H - 200);
+                const insideWall = walls.some((w) => x > w.x - 36 && x < w.x + w.w + 36 && y > w.y - 36 && y < w.y + w.h + 36);
+                if (!insideWall) {
+                    powerupOrb = { x, y, def };
+                    spawnFloatingText(x, y - 24, `${def.icon} ${def.name}`, def.color);
+                    playTone(660, 0.12, 'sine', 0.07);
+                    return;
+                }
+            }
+        }
+
+        function applyPowerup(player, def) {
+            if (def.id === 'swap') {
+                const candidates = players.filter((p) => p.alive && p.id !== player.id);
+                if (candidates.length > 0) {
+                    const target = candidates[Math.floor(Math.random() * candidates.length)];
+                    const tx = target.x;
+                    const ty = target.y;
+                    target.x = player.x;
+                    target.y = player.y;
+                    player.x = tx;
+                    player.y = ty;
+                    spawnBurst(player.x, player.y, def.color, 18);
+                    spawnBurst(target.x, target.y, def.color, 18);
+                    spawnFloatingText(player.x, player.y - 26, '🌀 تبديل مكان!', def.color);
+                    playTone(420, 0.18, 'sawtooth', 0.07);
+                }
+                return;
+            }
+            player.effects[def.id] = def.duration;
+            spawnBurst(player.x, player.y, def.color, 14);
+            spawnFloatingText(player.x, player.y - 28, `${def.icon} ${def.name}`, def.color);
+            playTone(def.type === 'positive' ? 780 : 260, 0.15, 'triangle', 0.08);
+        }
+
+        function spawnBurst(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const sp = 60 + Math.random() * 190;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(a) * sp,
+                    vy: Math.sin(a) * sp,
+                    life: 0.45 + Math.random() * 0.35,
+                    maxLife: 0.8,
+                    color,
+                    r: 3 + Math.random() * 4
+                });
+            }
+        }
+
+        function spawnFloatingText(x, y, text, color) {
+            floatingTexts.push({ x, y, text, color, life: 1.2 });
+        }
+
+        // ==================== تحديث المباراة ====================
+        function updateGame(dt) {
+            if (transferCooldown > 0) transferCooldown -= dt;
+            if (shakeTime > 0) shakeTime -= dt;
+
+            powerupTimer -= dt;
+            if (powerupTimer <= 0) {
+                spawnPowerup();
+                powerupTimer = POWERUP_INTERVAL;
+            }
+
+            for (const p of players) {
+                if (!p.alive) continue;
+
+                for (const k of Object.keys(p.effects)) {
+                    if (p.effects[k] > 0) p.effects[k] = Math.max(0, p.effects[k] - dt);
+                }
+
+                if (p.hasCrown) p.crownTime += dt;
+
+                let ix = 0;
+                let iy = 0;
+                if (p.isHuman) {
+                    if (keys['KeyW'] || keys['ArrowUp']) iy -= 1;
+                    if (keys['KeyS'] || keys['ArrowDown']) iy += 1;
+                    if (keys['KeyA'] || keys['ArrowLeft']) ix -= 1;
+                    if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+                    if (joyActive) {
+                        ix = joyVec.x;
+                        iy = joyVec.y;
+                    }
+                    const mag = Math.hypot(ix, iy);
+                    if (mag > 1) { ix /= mag; iy /= mag; }
+                } else {
+                    const ai = computeBotInput(p, dt);
+                    ix = ai.x;
+                    iy = ai.y;
+                }
+
+                if (p.effects.freeze > 0) {
+                    ix = 0;
+                    iy = 0;
+                } else if (p.effects.invert > 0) {
+                    ix *= -1;
+                    iy *= -1;
+                }
+
+                let speedMult = 1;
+                if (p.effects.speed > 0) speedMult *= 1.5;
+                if (p.effects.slow > 0) speedMult *= 0.5;
+
+                moveWithCollisions(p, ix * BASE_SPEED * speedMult * dt, iy * BASE_SPEED * speedMult * dt);
+
+                if (powerupOrb) {
+                    const d = Math.hypot(p.x - powerupOrb.x, p.y - powerupOrb.y);
+                    if (d < PLAYER_RADIUS + 18) {
+                        const def = powerupOrb.def;
+                        powerupOrb = null;
+                        applyPowerup(p, def);
+                    }
+                }
+            }
+
+            const alive = players.filter((p) => p.alive);
+            for (let i = 0; i < alive.length; i++) {
+                for (let j = i + 1; j < alive.length; j++) {
+                    const a = alive[i];
+                    const b = alive[j];
+                    const dx = b.x - a.x;
+                    const dy = b.y - a.y;
+                    const dist = Math.hypot(dx, dy) || 0.001;
+                    const minDist = PLAYER_RADIUS * 2;
+                    if (dist < minDist) {
+                        const push = (minDist - dist) * 0.5;
+                        const nx = dx / dist;
+                        const ny = dy / dist;
+                        moveWithCollisions(a, -nx * push, -ny * push);
+                        moveWithCollisions(b, nx * push, ny * push);
+
+                        if (transferCooldown <= 0) {
+                            if (selectedMode === 'crown') {
+                                if (a.hasCrown && b.effects.shield <= 0) {
+                                    a.hasCrown = false; b.hasCrown = true; transferCooldown = 0.75;
+                                    spawnFloatingText(b.x, b.y - 34, '👑 سُرِق التاج!', '#fde047');
+                                    playTone(880, 0.14, 'square', 0.06);
+                                } else if (b.hasCrown && a.effects.shield <= 0) {
+                                    b.hasCrown = false; a.hasCrown = true; transferCooldown = 0.75;
+                                    spawnFloatingText(a.x, a.y - 34, '👑 سُرِق التاج!', '#fde047');
+                                    playTone(880, 0.14, 'square', 0.06);
+                                }
+                            } else {
+                                if (a.hasBomb && b.effects.shield <= 0) {
+                                    a.hasBomb = false; b.hasBomb = true; transferCooldown = 0.75;
+                                    spawnFloatingText(b.x, b.y - 34, '💣 انتقلت القنبلة!', '#fb7185');
+                                    playTone(320, 0.18, 'sawtooth', 0.08);
+                                } else if (b.hasBomb && a.effects.shield <= 0) {
+                                    b.hasBomb = false; a.hasBomb = true; transferCooldown = 0.75;
+                                    spawnFloatingText(a.x, a.y - 34, '💣 انتقلت القنبلة!', '#fb7185');
+                                    playTone(320, 0.18, 'sawtooth', 0.08);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (selectedMode === 'crown') {
+                matchTimer -= dt;
+                if (matchTimer <= 0) {
+                    matchTimer = 0;
+                    finishGame();
+                }
+            } else {
+                bombTimer -= dt;
+                if (bombTimer <= 0) {
+                    const holder = players.find((p) => p.alive && p.hasBomb);
+                    if (holder) {
+                        holder.alive = false;
+                        holder.hasBomb = false;
+                        shakeTime = 0.45;
+                        shakeIntensity = 14;
+                        spawnBurst(holder.x, holder.y, '#ef4444', 36);
+                        spawnFloatingText(holder.x, holder.y - 24, '💥 انفجار!', '#f87171');
+                        playTone(110, 0.4, 'sawtooth', 0.14);
+                    }
+                    const remaining = players.filter((p) => p.alive);
+                    if (remaining.length <= 2) {
+                        finishGame();
+                    } else {
+                        const nextHolder = remaining[Math.floor(Math.random() * remaining.length)];
+                        nextHolder.hasBomb = true;
+                        bombTimer = BOMB_FUSE;
+                    }
+                }
+            }
+
+            particles = particles.filter((pt) => {
+                pt.x += pt.vx * dt;
+                pt.y += pt.vy * dt;
+                pt.life -= dt;
+                return pt.life > 0;
+            });
+            floatingTexts = floatingTexts.filter((ft) => {
+                ft.y -= 32 * dt;
+                ft.life -= dt;
+                return ft.life > 0;
+            });
+
+            updateHUD();
+        }
+
+        function updateHUD() {
+            const timerEl = document.getElementById('hudTimer');
+            const pTimerEl = document.getElementById('hudPowerTimer');
+            const listEl = document.getElementById('hudPlayers');
+
+            if (timerEl) {
+                timerEl.textContent = selectedMode === 'crown' ? Math.ceil(matchTimer) : bombTimer.toFixed(1);
+            }
+            if (pTimerEl) pTimerEl.textContent = `${Math.ceil(powerupTimer)}ث`;
+
+            if (listEl) {
+                const sorted = [...players].sort((a, b) => b.crownTime - a.crownTime);
+                listEl.innerHTML = sorted.map((p) => {
+                    const badge = p.hasCrown ? '👑' : (p.hasBomb ? '💣' : (p.alive ? '' : '💀'));
+                    const stat = selectedMode === 'crown' ? `${p.crownTime.toFixed(1)}ث` : (p.alive ? 'حي' : 'خرج');
+                    return `<div class="px-2 py-0.5 rounded-lg text-[11px] font-bold flex items-center gap-1 whitespace-nowrap ${p.alive ? 'bg-slate-800/90 text-slate-100' : 'bg-rose-950/60 text-rose-400 line-through'}">
+                        <span class="w-2 h-2 rounded-full inline-block" style="background:${p.color}"></span>
+                        <span>${p.name}</span>
+                        <span>${badge}</span>
+                        <span class="text-slate-400">${stat}</span>
+                    </div>`;
+                }).join('');
+            }
+        }
+
+        function finishGame() {
+            screen = 'gameover';
+            const modal = document.getElementById('gameOverModal');
+            const list = document.getElementById('goList');
+            const title = document.getElementById('goTitle');
+            const subtitle = document.getElementById('goSubtitle');
+
+            let ranked;
+            if (selectedMode === 'crown') {
+                ranked = [...players].sort((a, b) => b.crownTime - a.crownTime);
+                title.textContent = `🏆 الفائز: ${ranked[0].name}`;
+                subtitle.textContent = `احتفظ بالتاج لمدة ${ranked[0].crownTime.toFixed(1)} ثانية`;
+            } else {
+                ranked = [...players].sort((a, b) => Number(b.alive) - Number(a.alive));
+                const survivors = ranked.filter((p) => p.alive).map((p) => p.name).join(' و ');
+                title.textContent = `🏆 الناجون: ${survivors}`;
+                subtitle.textContent = 'بقاء آخر لاعبين في الساحة';
+            }
+
+            list.innerHTML = ranked.map((p, idx) => `
+                <div class="flex items-center justify-between rounded-xl px-3 py-2 bg-slate-800/80 border border-slate-700/60 text-sm">
+                    <span class="font-bold">#${idx + 1} ${p.name} ${p.isHuman ? '(أنت)' : ''}</span>
+                    <span class="text-yellow-300 font-extrabold">${selectedMode === 'crown' ? p.crownTime.toFixed(1) + 'ث' : (p.alive ? 'ناجٍ' : 'منفجر')}</span>
+                </div>
+            `).join('');
+
+            if (modal) modal.classList.add('open');
+        }
+
+        // ==================== الرسم ====================
+        function drawLobbyBackground(ctx, dt) {
+            ctx.fillStyle = '#070b14';
+            ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+            for (const b of lobbyBots) {
+                b.angle += (Math.random() - 0.5) * 2.2 * dt;
+                b.x += Math.cos(b.angle) * b.speed * dt;
+                b.y += Math.sin(b.angle) * b.speed * dt;
+                if (b.x < 40 || b.x > ARENA_W - 40) b.angle = Math.PI - b.angle;
+                if (b.y < 40 || b.y > ARENA_H - 40) b.angle = -b.angle;
+                b.x = Math.max(40, Math.min(ARENA_W - 40, b.x));
+                b.y = Math.max(40, Math.min(ARENA_H - 40, b.y));
+
+                ctx.fillStyle = b.color;
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, PLAYER_RADIUS, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function drawGame(ctx, now) {
+            ctx.save();
+            if (shakeTime > 0) {
+                const sx = (Math.random() - 0.5) * shakeIntensity * 2;
+                const sy = (Math.random() - 0.5) * shakeIntensity * 2;
+                ctx.translate(sx, sy);
+            }
+
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= ARENA_W; x += 60) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ARENA_H); ctx.stroke();
+            }
+            for (let y = 0; y <= ARENA_H; y += 60) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(ARENA_W, y); ctx.stroke();
+            }
+
+            for (const w of walls) {
+                ctx.fillStyle = '#1e293b';
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.roundRect(w.x, w.y, w.w, w.h, 10);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            if (powerupOrb) {
+                const pulse = 1 + Math.sin(now * 0.008) * 0.14;
+                ctx.save();
+                ctx.translate(powerupOrb.x, powerupOrb.y);
+                ctx.scale(pulse, pulse);
+                ctx.fillStyle = powerupOrb.def.color + '33';
+                ctx.beginPath();
+                ctx.arc(0, 0, 26, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = powerupOrb.def.color;
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.font = '24px Cairo, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(powerupOrb.def.icon, 0, 1);
+                ctx.restore();
+            }
+
+            for (const p of players) {
+                if (!p.alive) continue;
+                ctx.save();
+
+                if (p.effects.shield > 0) {
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 3.5;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, PLAYER_RADIUS + 8, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, PLAYER_RADIUS, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.lineWidth = p.isHuman ? 4 : 2.5;
+                ctx.strokeStyle = p.isHuman ? '#ffffff' : '#0f172a';
+                ctx.stroke();
+
+                if (p.hasCrown) {
+                    ctx.font = '26px Cairo, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('👑', p.x, p.y - PLAYER_RADIUS - 10);
+                } else if (p.hasBomb) {
+                    ctx.font = '26px Cairo, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('💣', p.x, p.y - PLAYER_RADIUS - 10);
+                }
+
+                ctx.font = 'bold 14px Cairo, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillText(p.name, p.x, p.y + PLAYER_RADIUS + 18);
+
+                ctx.restore();
+            }
+
+            for (const pt of particles) {
+                ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            for (const ft of floatingTexts) {
+                ctx.globalAlpha = Math.max(0, ft.life / 1.2);
+                ctx.font = '900 18px Cairo, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+            }
+            ctx.globalAlpha = 1;
+
+            ctx.restore();
+        }
+
+        function loop(now) {
+            try {
+                if (!lastFrameTime) lastFrameTime = now;
+                const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+                lastFrameTime = now;
+
+                if (screen === 'playing' && !pausedByModal) {
+                    updateGame(dt);
+                    const canvas = document.getElementById('gameCanvas');
+                    if (canvas) drawGame(canvas.getContext('2d'), now);
+                } else if (screen === 'lobby') {
+                    const bgCanvas = document.getElementById('lobbyBgCanvas');
+                    if (bgCanvas) drawLobbyBackground(bgCanvas.getContext('2d'), dt);
+                }
+            } catch (err) {
+                showError(err && err.message ? err.message : String(err));
+            }
+            requestAnimationFrame(loop);
+        }
+
+        // ==================== معالج الأزرار الموحد مع منع التكرار ====================
+        window.__arenaAction = function (action, el) {
+            try {
+                const now = Date.now();
+                if (now - lastDedupTime < 120) return;
+                lastDedupTime = now;
+
+                tapCount += 1;
+                lastActionLabel = action;
+
+                if (action === 'select-mode') {
+                    selectedMode = (el && el.dataset && el.dataset.mode) || 'crown';
+                    updateDiagPill();
+                    playTone(600, 0.08, 'sine', 0.06);
+                } else if (action === 'quick-crown') {
+                    selectedMode = 'crown';
+                    updateDiagPill();
+                    startGame();
+                } else if (action === 'start-game') {
+                    updateDiagPill();
+                    startGame();
+                } else if (action === 'open-guide') {
+                    updateDiagPill();
+                    openGuide();
+                } else if (action === 'close-guide') {
+                    updateDiagPill();
+                    closeGuide();
+                } else if (action === 'back-lobby') {
+                    backToLobby();
+                } else if (action === 'toggle-mute') {
+                    muted = !muted;
+                    updateMuteButtons();
+                    updateDiagPill();
+                }
+            } catch (err) {
+                showError(err && err.message ? err.message : String(err));
+            }
+        };
+
+        // ==================== التهيئة الآمنة ====================
+        function init() {
+            try {
+                const delegate = (e) => {
+                    const target = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
+                    if (!target) return;
+                    if (e.type === 'pointerup' && e.pointerType === 'mouse') return;
+                    window.__arenaAction(target.dataset.action, target);
+                };
+
+                document.addEventListener('click', delegate);
+                document.addEventListener('pointerup', delegate);
+                document.addEventListener('touchend', delegate, { passive: true });
+                window.addEventListener('click', delegate);
+
+                window.addEventListener('keydown', (e) => {
+                    if (e.code === 'Enter' && screen === 'lobby') {
+                        const modal = document.getElementById('guideModal');
+                        if (!modal || !modal.classList.contains('open')) {
+                            e.preventDefault();
+                            window.__arenaAction('start-game');
+                            return;
+                        }
+                    }
+                    if (screen === 'playing' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                        e.preventDefault();
+                    }
+                    keys[e.code] = true;
+                });
+
+                window.addEventListener('keyup', (e) => {
+                    keys[e.code] = false;
+                });
+
+                // عصا التحكم اللمسية
+                const joyZone = document.getElementById('joystickZone');
+                const joyKnob = document.getElementById('joystickKnob');
+                if (joyZone && joyKnob) {
+                    const updateJoy = (touch) => {
+                        const rect = joyZone.getBoundingClientRect();
+                        const cx = rect.left + rect.width / 2;
+                        const cy = rect.top + rect.height / 2;
+                        const maxR = rect.width * 0.38;
+                        let dx = touch.clientX - cx;
+                        let dy = touch.clientY - cy;
+                        const d = Math.hypot(dx, dy);
+                        if (d > maxR) {
+                            dx = (dx / d) * maxR;
+                            dy = (dy / d) * maxR;
+                        }
+                        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+                        joyVec = { x: dx / maxR, y: dy / maxR };
+                    };
+
+                    joyZone.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        const t = e.changedTouches[0];
+                        joyTouchId = t.identifier;
+                        joyActive = true;
+                        updateJoy(t);
+                    }, { passive: false });
+
+                    joyZone.addEventListener('touchmove', (e) => {
+                        e.preventDefault();
+                        for (const t of e.changedTouches) {
+                            if (t.identifier === joyTouchId) updateJoy(t);
+                        }
+                    }, { passive: false });
+
+                    const endJoy = (e) => {
+                        for (const t of e.changedTouches) {
+                            if (t.identifier === joyTouchId) {
+                                joyActive = false;
+                                joyTouchId = null;
+                                joyVec = { x: 0, y: 0 };
+                                joyKnob.style.transform = 'translate(0px, 0px)';
+                            }
+                        }
+                    };
+                    joyZone.addEventListener('touchend', endJoy);
+                    joyZone.addEventListener('touchcancel', endJoy);
+                }
+
+                updateDiagPill();
+                updateMuteButtons();
+                requestAnimationFrame(loop);
+            } catch (err) {
+                showError(err && err.message ? err.message : String(err));
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+    })();
+    </script>
+</body>
+</html>
